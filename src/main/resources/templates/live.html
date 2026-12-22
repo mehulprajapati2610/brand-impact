@@ -1,0 +1,60 @@
+<!doctype html><html lang="en" xmlns:th="http://www.thymeleaf.org"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brand Impact | YouTube data</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f9f8f4;color:#1c2421;font:15px/1.5 system-ui}main{max-width:1100px;margin:auto;padding:30px 24px}.bar{display:flex;justify-content:space-between;gap:15px;border-bottom:1px solid #dedfd6;padding-bottom:15px}a{color:#24463a}h1,h2{font-family:Georgia,serif;font-weight:400}h1{font-size:clamp(30px,5vw,46px);margin-bottom:5px}h2{font-size:25px}.hint{color:#526057}.metrics{display:flex;gap:25px;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dedfd6;border-bottom:1px solid #dedfd6}.metrics b{display:block;font-size:23px;color:#24463a}form{margin:13px 0}button{font:inherit;padding:8px 12px;border:1px solid #24463a;border-radius:4px;background:#f9f8f4;color:#24463a;cursor:pointer}table{width:100%;border-collapse:collapse}th,td{padding:9px 5px;border-bottom:1px solid #dedfd6;text-align:right}th:first-child,td:first-child{text-align:left}footer{margin-top:30px;font-size:13px}
+.platform{display:flex;gap:clamp(10px,4vw,30px);border-bottom:1px solid #dedfd6}.platform button{padding:9px 0;border:0;border-radius:0;border-bottom:2px solid transparent}.platform button[aria-selected="true"]{border-bottom-color:#24463a;font-weight:700}.platform button:focus-visible{outline:2px solid #24463a}[hidden]{display:none!important}</style><main>
+<header class="bar"><b>Brand Impact</b><a href="/">Open sample dashboard</a></header>
+<h1 th:text="${latest != null ? latest.report.channel.name : 'Connect YouTube'}">Connect YouTube</h1>
+<div class="platform" role="tablist" aria-label="Platform"><button type="button" role="tab" id="tab-youtube" aria-controls="panel-youtube" aria-selected="true" tabindex="0">YouTube</button><button type="button" role="tab" id="tab-instagram" aria-controls="panel-instagram" aria-selected="false" tabindex="-1">Instagram</button><button type="button" role="tab" id="tab-linkedin" aria-controls="panel-linkedin" aria-selected="false" tabindex="-1">LinkedIn</button><button type="button" role="tab" id="tab-x" aria-controls="panel-x" aria-selected="false" tabindex="-1">X</button></div><div id="panel-youtube" role="tabpanel" aria-labelledby="tab-youtube"><p class="hint">Live YouTube data · raw statistics only. No live Impact Score until YouTube approves our analytics use.</p>
+<p th:if="${status == 'unavailable'}" role="status">The latest request did not finish. Any available figures below are from the last successful sync.</p>
+<p th:if="${status == 'choice'}" role="status">Choose one authorized channel. To change channels, disconnect the existing one first.</p>
+<div th:if="${!linked}">
+ <p th:if="${reconnect}"><a href="/oauth2/authorization/google">Reconnect YouTube</a></p>
+ <p th:if="${candidates != null and #lists.isEmpty(candidates)}">No channel was returned. Try the Google account that owns your YouTube channel.</p>
+ <form th:each="item : ${candidates}" th:action="@{/live/confirm}" method="post">
+  <input type="hidden" name="channelId" th:value="${item.id}">
+  <button type="submit" th:text="|Connect ${item.name}|">Connect channel</button>
+ </form>
+</div>
+<section th:if="${linked}">
+ <p th:if="${status == 'recent'}" role="status">Already synced in the last minute. These totals are current as of that sync.</p>
+ <p th:if="${stale}" role="status">This data is more than a day old. Try syncing again.</p>
+ <form th:action="@{/live/sync}" method="post"><button>Sync latest totals</button></form>
+ <p th:unless="${latest != null}">No successful sync yet.</p>
+ <div th:if="${latest != null}">
+   <p class="hint">As of last sync: <time th:datetime="${latest.syncedAt}" th:text="${latest.syncedAt}"></time> (UTC)</p>
+   <div class="metrics"><span>Subscribers<b th:text="${latest.report.channel.subscribers != null ? latest.report.channel.subscribers : 'Not available'}"></b></span><span>Channel views<b th:text="${latest.report.channel.views != null ? latest.report.channel.views : 'Not available'}"></b></span></div>
+   <h2>Recent videos</h2>
+   <p th:if="${#lists.isEmpty(latest.report.videos)}">No recent uploads found.</p>
+   <table th:unless="${#lists.isEmpty(latest.report.videos)}"><thead><tr><th>Video</th><th>Total views</th></tr></thead>
+   <tbody><tr th:each="v : ${latest.report.videos}"><td th:text="${v.title}"></td>
+   <td th:text="${v.views != null ? v.views : 'Not available'}"></td></tr></tbody></table>
+ </div>
+</section>
+<footer><details><summary>Disconnect YouTube</summary><p>This clears your link and locally stored snapshots. Nothing is deleted from YouTube.</p><form th:action="@{/live/disconnect}" method="post"><button>Disconnect and delete data</button></form></details><a href="/privacy">Data and privacy</a></footer>
+</div><div id="panel-instagram" role="tabpanel" aria-labelledby="tab-instagram" hidden></div><div id="panel-linkedin" role="tabpanel" aria-labelledby="tab-linkedin" hidden></div><div id="panel-x" role="tabpanel" aria-labelledby="tab-x" hidden></div><script>
+(() => {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const timing = document.querySelector('.date');
+  const select = (next, focus = false) => {
+    tabs.forEach((tab) => {
+      const selected = tab === next;
+      tab.setAttribute('aria-selected', selected);
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+    });
+    if (timing) timing.hidden = next.id !== 'tab-youtube';
+    if (focus) next.focus();
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (event) => {
+      const key = event.key;
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(key)) return;
+      event.preventDefault();
+      const next = key === 'Home' ? 0 : key === 'End' ? tabs.length - 1 :
+        (index + (key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      select(tabs[next], true);
+    });
+  });
+})();
+</script><script>for (const form of document.querySelectorAll('form')) {form.addEventListener('submit', () => {const b=form.querySelector('button');if(b){b.disabled=true;b.textContent='Please wait…';}});}window.addEventListener('pageshow',e=>{if(e.persisted) window.location.reload();});</script></main></html>

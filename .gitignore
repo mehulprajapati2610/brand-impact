@@ -1,0 +1,9 @@
+target/
+.env
+*.log
+
+.idea/
+.env
+.env.*
+client_secret*.json
+*.iml
